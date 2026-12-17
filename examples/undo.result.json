@@ -1,0 +1,180 @@
+{
+  "svg_trace_check": {
+    "verdict": "violation",
+    "effectiveRules": [
+      {
+        "id": "n2-label",
+        "attribute": "text"
+      }
+    ],
+    "violations": 1,
+    "firstViolation": {
+      "operation": {
+        "op": "move",
+        "id": "n1",
+        "dx": 10,
+        "dy": 0
+      },
+      "step": 3,
+      "changes": [
+        {
+          "id": "n1-rect",
+          "attribute": "x",
+          "before": 120,
+          "after": 130,
+          "status": "violation"
+        },
+        {
+          "id": "n1-label",
+          "attribute": "x",
+          "before": 140,
+          "after": 150,
+          "status": "violation"
+        }
+      ],
+      "historyTarget": null
+    },
+    "events": [
+      {
+        "operation": {
+          "op": "set",
+          "id": "n2",
+          "attribute": "label",
+          "value": "处理中"
+        },
+        "step": 1,
+        "changes": [
+          {
+            "id": "n2-label",
+            "attribute": "text",
+            "before": "处理数据",
+            "after": "处理中",
+            "status": "allowed"
+          }
+        ],
+        "historyTarget": null
+      },
+      {
+        "operation": {
+          "op": "set",
+          "id": "n2",
+          "attribute": "label",
+          "value": "完成"
+        },
+        "step": 2,
+        "changes": [
+          {
+            "id": "n2-label",
+            "attribute": "text",
+            "before": "处理中",
+            "after": "完成",
+            "status": "allowed"
+          }
+        ],
+        "historyTarget": null
+      },
+      {
+        "operation": {
+          "op": "move",
+          "id": "n1",
+          "dx": 10,
+          "dy": 0
+        },
+        "step": 3,
+        "changes": [
+          {
+            "id": "n1-rect",
+            "attribute": "x",
+            "before": 120,
+            "after": 130,
+            "status": "violation"
+          },
+          {
+            "id": "n1-label",
+            "attribute": "x",
+            "before": 140,
+            "after": 150,
+            "status": "violation"
+          }
+        ],
+        "historyTarget": null
+      },
+      {
+        "operation": {
+          "op": "undo"
+        },
+        "step": 4,
+        "changes": [
+          {
+            "id": "n1-rect",
+            "attribute": "x",
+            "before": 130,
+            "after": 120,
+            "status": "restored"
+          },
+          {
+            "id": "n1-label",
+            "attribute": "x",
+            "before": 150,
+            "after": 140,
+            "status": "restored"
+          }
+        ],
+        "historyTarget": 3
+      }
+    ],
+    "finalChanges": [
+      {
+        "id": "n2-label",
+        "attribute": "text",
+        "before": "处理数据",
+        "after": "完成"
+      }
+    ],
+    "remainingViolations": []
+  },
+  "svg_trace_reduce": {
+    "verdict": "violation",
+    "originalLength": 4,
+    "firstViolation": {
+      "operation": {
+        "op": "move",
+        "id": "n1",
+        "dx": 10,
+        "dy": 0
+      },
+      "step": 3,
+      "changes": [
+        {
+          "id": "n1-rect",
+          "attribute": "x",
+          "before": 120,
+          "after": 130,
+          "status": "violation"
+        },
+        {
+          "id": "n1-label",
+          "attribute": "x",
+          "before": 140,
+          "after": 150,
+          "status": "violation"
+        }
+      ],
+      "historyTarget": null
+    },
+    "originalSteps": [
+      3
+    ],
+    "reduced": [
+      {
+        "op": "move",
+        "id": "n1",
+        "dx": 10,
+        "dy": 0
+      }
+    ],
+    "trials": 1,
+    "reason": "one-minimal",
+    "verified": true
+  }
+}

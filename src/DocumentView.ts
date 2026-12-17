@@ -33,12 +33,12 @@ export class DocumentView {
       const b = next.#elements.get(id);
       if (!a || !b || a.type !== b.type) {
         changes.push({ id, attribute: '@node', before: a?.type ?? null, after: b?.type ?? null });
-        // Creation is one @node change. Later field changes are relative to that creation.
-        const origin = origins?.get(id)?.view;
-        if (!origin || !b) continue;
-        a = origin.#elements.get(id);
-        if (!a || a.type !== b.type) continue;
       }
+      // A newly created group can reuse an original group's ID and type.
+      // Compare its fields with its own creation snapshot, even in that case.
+      const origin = origins?.get(id)?.view;
+      if (origin) a = origin.#elements.get(id);
+      if (!a || !b || a.type !== b.type) continue;
       for (const attribute of new Set([...a.fields.keys(), ...b.fields.keys()])) {
         const before = a.fields.get(attribute) ?? null;
         const after = b.fields.get(attribute) ?? null;

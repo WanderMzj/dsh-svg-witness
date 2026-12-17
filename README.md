@@ -2,22 +2,69 @@
 
 Replay structured edits on an inline SVG. Find the first change outside a user-defined scope and reduce the trace to a verified reproducer. Both DSH tools operate in memory.
 
-给定修改前的 SVG、操作记录和用户允许的变更，找出首次误改并生成能重现它的短序列。适合检查“只改标题”这类局部任务。需要提供真实操作记录，工具不会监听其他插件、读取工作区文件或从成品猜测编辑历史。
+## DSH 插件需求说明
 
-## 安装与试用
+**使用场景**　用户请智能体把流程图第二个框的标题改为“完成”，并要求其他元素保持原样。编辑期间第一个框曾经右移，随后又被撤销。对比两份成品只能看到标题变化。用户仍需要知道哪一步移动了框、哪些子元素受到了影响，以及如何单独重现这次误改。
 
-已验证 DSH 0.3.0-rc.3 和 Node.js 24.22.3。下载 [v0.1.2 预构建安装包](https://github.com/WanderMzj/dsh-svg-witness/releases/download/v0.1.2/dsh-svg-witness-0.1.2.tgz)，在包所在目录执行以下命令。GitHub 自动生成的 Source code 压缩包用于开发，安装请选用带有编译产物的 tgz 附件。
+| 用户需求 | 插件如何处理 | 验收标准 |
+|---|---|---|
+| 判断每一步是否超出授权 | `svg_trace_check` 从原图依次回放操作，把组合图形的变更追踪到具体子元素 | 给出首次越界的步骤、元素、属性和前后值 |
+| 区分曾经误改和最终仍有误改 | 分别记录操作历史、最终变化和未恢复的越界字段 | 撤销后仍能查到误改，已恢复的字段从残留列表消失 |
+| 向开发者提供可复现的操作 | `svg_trace_reduce` 尝试删除无关操作，重新执行保留的序列 | 返回原始步骤编号，并验证同一越界效果可以重现 |
+
+**使用边界**　用户先确定允许修改的范围。调用方提供编辑前的 SVG 和真实操作记录。两个工具在内存中工作，不改写文件、不监听其他插件，也无法从一张成品图推断编辑历史。未提供授权规则时只报告变化。
+
+## 安装
+
+已验证 DSH 0.3.0-rc.3 和 Node.js 24.22.3。下载 [v0.1.3 预构建安装包](https://github.com/WanderMzj/dsh-svg-witness/releases/download/v0.1.3/dsh-svg-witness-0.1.3.tgz)，在包所在目录执行以下命令。GitHub 自动生成的 Source code 压缩包用于开发，安装请选用带有编译产物的 tgz 附件。
 
 ~~~sh
-dsh plugin --profile web add ./dsh-svg-witness-0.1.2.tgz
+dsh plugin --profile web add ./dsh-svg-witness-0.1.3.tgz
 dsh web
 ~~~
 
-重启该 profile 后，把 [examples/undo.json](examples/undo.json) 的内容与这条请求一起发给智能体。
+如已运行 DSH Web，请重启该 profile 以加载插件。卸载命令为 `dsh plugin --profile web remove dsh-svg-witness`。
 
-> 用 svg_trace_check 检查这组记录，再用完全相同的输入调用 svg_trace_reduce。指出首次越界步骤、受影响的元素和最终是否恢复。不要扩大 allow。
+## DSH 插件演示
 
-预期第 3 步将 n1-rect.x 从 120 移到 130，n1-label.x 从 140 移到 150。第 4 步撤销，最终仅保留 n2 的标题变更。复现时只需原第 3 步。卸载命令为 `dsh plugin --profile web remove dsh-svg-witness`。
+### 1. 只允许修改第二个框的标题
+
+打开 [完整示例输入](examples/undo.json)，把 JSON 全文和下面的请求一起粘贴到已配置模型的 DSH Web 对话中。示例的 `allow` 只授权 `n2.label`，对应内部文字元素 `n2-label` 的 `text` 属性。
+
+> 我只允许修改第二个框的标题。请先用 svg_trace_check 检查这组记录，再用完全相同的输入调用 svg_trace_reduce。指出首次越界的步骤、受影响的元素和最终是否恢复。保留原始 allow，给我可以单独复现误改的操作。
+
+### 2. 查看逐步回放
+
+| 步骤 | 操作 | 第一个框的矩形与文字横坐标 | 第二个框的标题 | 检查结果 |
+|---|---|---|---|---|
+| 初始 | 载入 SVG | 120、140 | 处理数据 | 基线 |
+| 1 | 修改 n2 标题 | 120、140 | 处理中 | 允许 |
+| 2 | 再次修改 n2 标题 | 120、140 | 完成 | 允许 |
+| **3** | **将 n1 右移 10** | **130、150** | 完成 | **首次越界** |
+| 4 | 撤销第 3 步 | 120、140 | 完成 | 已恢复 |
+
+检查结果中，`firstViolation.step` 为 3。一次移动同时改变了 `n1-rect.x` 和 `n1-label.x`，因此有两个越界字段，违规操作计为一次。第 4 步恢复了两个坐标，`remainingViolations` 为空，`finalChanges` 只剩标题从“处理数据”改为“完成”。
+
+### 3. 用一条操作复现
+
+以下字段摘自 [两个工具的完整输出](examples/undo.result.json)。
+
+~~~json
+{
+  "originalLength": 4,
+  "originalSteps": [3],
+  "reduced": [{"op": "move", "id": "n1", "dx": 10, "dy": 0}],
+  "verified": true
+}
+~~~
+
+保留原始 `svg` 和 `allow`，用 `reduced` 数组替换 `operations`，再次调用 `svg_trace_check`。缩减后的第 1 步就是原第 3 步，仍能看到相同的两个坐标变化。这次没有撤销，两个越界字段都留在结果中。
+
+**无需模型的现场演示**　安装插件并下载本版本源码后，在仓库根目录运行下面的命令。探针通过 DSH Web 实际调用两个工具，对照示例输出并复验缩减序列。终端显示 `SVG_WITNESS_OK` 和结果摘要后，按 Ctrl+C 退出。
+
+~~~sh
+dsh web --patch ./test/host.patch.yml --host 127.0.0.1 --port 0 --no-open
+~~~
 
 ## 输入与输出
 
@@ -69,8 +116,4 @@ npm test
 npm pack
 ~~~
 
-安装生成的 tgz 后，可在仓库根目录运行宿主探针。探针通过 ctx.tools.execute 进入 DSH 的输入、执行、输出校验和渲染流程，验证示例、负零、新建分组与长文本缩减后复验，不发送模型请求。看到 SVG_WITNESS_OK 且没有激活失败后退出即可。正常使用不加载探针。
-
-~~~sh
-dsh web --patch ./test/host.patch.yml --host 127.0.0.1 --port 0 --no-open
-~~~
+安装生成的 tgz 后，可按上面的现场演示命令运行宿主探针。探针通过 `ctx.tools.execute` 进入 DSH 的输入、执行、输出校验和渲染流程，另外验证负零、新建分组与长文本缩减后复验。正常使用时不加载探针。

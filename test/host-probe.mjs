@@ -1,6 +1,7 @@
 // Optional smoke test overlay. Run the installed tools through the host pipeline.
 import assert from 'node:assert/strict';
 import input from '../examples/undo.json' with { type: 'json' };
+import expected from '../examples/undo.result.json' with { type: 'json' };
 
 export const inject = ['tools'];
 export const name = 'svg-witness-probe';
@@ -29,6 +30,7 @@ export async function apply(ctx) {
     const zero = await invoke(name, {...input,operations:[{op:'set',id:'n1-rect',attribute:'x',value:'-0'}]});
     assert.equal(zero.firstViolation.changes[0].after,0);
   }
+  assert.deepEqual(result, expected);
   const check = result.svg_trace_check;
   const reduced = result.svg_trace_reduce;
   assert.equal(check.firstViolation.step, 3);
@@ -37,6 +39,8 @@ export async function apply(ctx) {
   assert.equal(reduced.verified, true);
   const replay = await invoke('svg_trace_check',{...input,operations:reduced.reduced});
   assert.deepEqual(replay.firstViolation.changes,check.firstViolation.changes);
+  assert.equal(replay.firstViolation.step, 1);
+  assert.equal(replay.remainingViolations.length, 2);
   const group = await invoke('svg_trace_check',{
     svg:input.svg,
     operations:[{op:'group',id:'flow',members:['n1','n2']},{op:'set',id:'flow',attribute:'fill',value:'red'}],
@@ -51,5 +55,9 @@ export async function apply(ctx) {
   assert.equal(short.reason,'report-limit');
   const rechecked = await invoke('svg_trace_check',{...large,operations:short.reduced});
   assert.deepEqual(rechecked.firstViolation.changes,short.firstViolation.changes);
-  console.log('SVG_WITNESS_OK', JSON.stringify({ firstViolation: check.firstViolation, reduced: reduced.reduced }));
+  console.log('SVG_WITNESS_OK', JSON.stringify({
+    firstViolation: check.firstViolation, remainingViolations: check.remainingViolations,
+    finalChanges: check.finalChanges, originalSteps: reduced.originalSteps,
+    reduced: reduced.reduced, verified: reduced.verified,
+  }));
 }

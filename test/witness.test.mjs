@@ -268,4 +268,25 @@ test('reject text edits that cannot be serialized as XML', async () => {
   await assert.rejects(check({...example,operations:[{...edit,value:'\u0001'}]}),/invalid XML/);
 });
 
+test('a group recreated from a baseline ID uses its own creation fields and undo history', async () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><g id="outer"><g id="flow" fill="red"><circle id="n1" cx="30" cy="30" r="10"/><rect id="n2" x="10" y="15" width="3" height="5"/></g></g></svg>';
+  const allow = [...grouping, {id:'outer',attribute:'@children'}];
+  const operations = [{op:'ungroup',id:'flow'},group,paint('red')];
+  const input = {svg,allow,operations};
+  const denied = await pipeline(input);
+  assert.equal(denied.firstViolation.step,3);
+  assert.deepEqual(denied.remainingViolations,[{id:'flow',attribute:'fill',before:null,after:'red'}]);
+  const restored = await pipeline({...input,operations:[...operations,undo]});
+  assert.equal(restored.violations,1);
+  assert.equal(restored.events[3].changes[0].status,'restored');
+  assert.deepEqual(restored.remainingViolations,[]);
+  const consent = {...input,allow:[...allow,{id:'flow',attribute:'fill',op:'set'}],operations:[...operations,undo]};
+  assert.equal((await pipeline(consent)).verdict,'pass');
+  assert.equal((await pipeline(consent,'svg_trace_reduce')).reduced,null);
+  const original = await pipeline({...input,operations:[...operations,undo,undo,undo]});
+  assert.deepEqual(original.finalChanges,[]);
+  const again = await pipeline({...input,operations:[...operations,undo,undo,undo,redo,redo,redo]});
+  assert.deepEqual(again.remainingViolations,denied.remainingViolations);
+});
+
 test.after(async () => { await ctx.fiber.dispose(); });
