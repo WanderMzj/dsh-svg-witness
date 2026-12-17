@@ -16,10 +16,10 @@ Replay structured edits on an inline SVG. Find the first change outside a user-d
 
 ## 安装
 
-已验证 DSH 0.3.0-rc.3 和 Node.js 24.22.3。下载 [v0.1.3 预构建安装包](https://github.com/WanderMzj/dsh-svg-witness/releases/download/v0.1.3/dsh-svg-witness-0.1.3.tgz)，在包所在目录执行以下命令。GitHub 自动生成的 Source code 压缩包用于开发，安装请选用带有编译产物的 tgz 附件。
+已验证 DSH 0.3.0-rc.3 和 Node.js 24.22.3。下载 [v0.2.0 预构建安装包](https://github.com/WanderMzj/dsh-svg-witness/releases/download/v0.2.0/dsh-svg-witness-0.2.0.tgz)，在包所在目录执行以下命令。GitHub 自动生成的 Source code 压缩包用于开发，安装请选用带有编译产物的 tgz 附件。
 
 ~~~sh
-dsh plugin --profile web add ./dsh-svg-witness-0.1.3.tgz
+dsh plugin --profile web add ./dsh-svg-witness-0.2.0.tgz
 dsh web
 ~~~
 
@@ -100,12 +100,24 @@ dsh web --patch ./test/host.patch.yml --host 127.0.0.1 --port 0 --no-open
 - @node 表示节点出现或消失，@parent 表示父级变化，@children 表示直接子节点 ID 的有序列表。根画布用空字符串表示。结构操作常涉及多处变化，可先省略 allow 查看，再按用户意图限定规则。
 - 新建组的属性、父级与子节点顺序以创建瞬间为基线。撤销至中间值仍按规则检查。解组后用同一 ID 创建另一组时，新组独立记录字段变化。负零坐标统一输出为 0，拒绝 XML 1.0 不支持的文本字符。
 - `svg_trace_reduce` 返回 originalSteps、reduced、firstViolation、trials、reason 和 verified。用 reduced 替换原 operations 即可复验。无违规返回 reduced 为 null。one-minimal 表示不能再单独删掉任一步，budget 表示达到预算，report-limit 表示缩减时遇到无法输出完整检查报告的候选，保留可复验的序列。三者均不承诺全局最短。
-- 基线采用受控 SVG 子集，拒绝 DTD、外部引用、重复或缺失 ID、非支持元素等。无效指令会使整次调用报错。每次使用独立的编辑器和历史，不落盘。
+- 基线采用受控 SVG 子集，拒绝 DTD、外部引用、重复或缺失 ID、非支持元素等。根元素需声明 SVG 命名空间和正数宽高，图形需显式提供几何属性。无效指令会使整次调用报错。每次回放独立保存历史，不落盘。
 - 上限为 64 KiB SVG、128 个解析节点、24 层、256 个 UTF-16 单元的 ID、64 步、128 条规则、128 KiB 请求、256 KiB 结果。缩减搜索最多 96 次或约 1.5 秒，按步骤检查时间。初次检查与最终复验单独执行。
+
+## 插件如何工作
+
+插件独立完成 SVG 解析、操作回放和误改定位。DSH 提供工具注册和调用环境。运行时使用 `saxes` 读取 XML 事件，图形规则和历史管理全部在本仓库实现。
+
+| 模块 | 职责 |
+|---|---|
+| `index.ts`、`schema.ts` | 向 DSH 注册两个工具，声明参数和结果格式 |
+| `parseSvg.ts`、`Shape.ts` | 校验 SVG 子集和资源上限，建立图形树并检查组合框结构 |
+| `edit.ts`、`Trace.ts` | 每次编辑生成独立的图形状态，撤销和重做沿历史记录切换状态。撤销后执行新操作会丢弃原重做分支 |
+| `DocumentView.ts`、`ScopePolicy.ts`、`ReportBuilder.ts` | 比较字段和树结构，应用授权规则，区分越界历史和残留变化 |
+| `TraceReducer.ts` | 尝试删除无关步骤，从原图复验缩减序列 |
 
 ## 从仓库构建
 
-在本仓库根目录执行。首次构建需要访问 npm 和 GitHub。SVG 解析、命令和历史功能来自 [SVG Editor Lab 的固定提交](https://github.com/WSYits/svg-editor-lab/tree/19b0032d59375d9fa571ac07400604c87ac729e2)。npm ci 按锁文件获取该开发依赖。构建脚本将源码放入忽略的 engine 目录，TypeScript 将插件及其引用的模块编译到 lib。使用预构建包无需另行克隆编辑器。
+只需本仓库。已有源码时从 `npm ci` 开始，在仓库根目录执行。依赖按锁文件从 npm 安装，TypeScript 直接把 `src/` 编译到 `dist/`。构建和测试无需克隆其他项目或启动外部编辑器。
 
 ~~~sh
 git clone https://github.com/WanderMzj/dsh-svg-witness.git

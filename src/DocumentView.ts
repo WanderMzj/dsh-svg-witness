@@ -1,4 +1,4 @@
-import type { CanvasView, ReadonlyShapeView } from '../engine/src/extensions/TreeDecorator.js';
+import type { Shape } from './Shape.js';
 
 type Field = string | number | string[] | null;
 type Element = { type: string; fields: Map<string, Field> };
@@ -8,20 +8,15 @@ export type Origins = ReadonlyMap<string, { step: number; view: DocumentView }>;
 export class DocumentView {
   readonly #elements = new Map<string, Element>();
 
-  constructor(canvas: CanvasView) {
-    const visit = (id: string, type: string, children: readonly ReadonlyShapeView[], shape?: ReadonlyShapeView) => {
-      // Parent IDs are repeated once per child in structural reports.
-      if (id.length > 256) throw new Error('Element ID exceeds 256 characters');
-      const fields = new Map<string, Field>(Object.entries(shape?.attributes ?? {}));
-      fields.delete('id');
-      // XML permits -0, while DSH requires lossless JSON numbers.
-      for (const [name, value] of fields) if (Object.is(value, -0)) fields.set(name, 0);
-      if (shape) fields.set('@parent', shape.parentId ?? '');
+  constructor(canvas: Shape) {
+    const visit = ({ id, type, attributes, children }: Shape, parent?: string) => {
+      const fields = new Map<string, Field>(Object.entries(attributes));
+      if (parent !== undefined) fields.set('@parent', parent);
       fields.set('@children', children.map(child => child.id));
       this.#elements.set(id, { type, fields });
-      for (const child of children) visit(child.id, child.type, child.children, child);
+      for (const child of children) visit(child, id);
     };
-    visit('', 'svg', canvas.children);
+    visit(canvas);
   }
 
   type(id: string) { return this.#elements.get(id)?.type; }

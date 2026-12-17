@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
 import Tools from '@deepseek-ai/dsh-tools';
 import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline';
-import * as plugin from '../lib/src/index.js';
-import { Trace } from '../lib/src/Trace.js';
-import { TraceReducer } from '../lib/src/TraceReducer.js';
+import * as plugin from '../dist/index.js';
+import { Trace } from '../dist/Trace.js';
+import { TraceReducer } from '../dist/TraceReducer.js';
 import example from '../examples/undo.json' with { type: 'json' };
 
 const ctx = new Context();
@@ -185,7 +185,7 @@ test('reject misspelled rule targets and oversized identifiers', async () => {
   await assert.rejects(check({...example,svg:example.svg.replace('id="n1"','id="'+ 'a'.repeat(257) +'"').replace('data-kind="box"','')}),/256/);
 });
 
-test('reparenting, scale, back and ungroup operate through the existing editor', async () => {
+test('reparenting, scale, back and ungroup preserve the tree across edits', async () => {
   const svg = '<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg"><g id="g"><g id="child"><circle id="c" cx="5" cy="6" r="3"/></g></g><rect id="r" x="0" y="0" width="2" height="2"/></svg>';
   const r = await check({svg,operations:[
     {op:'ungroup',id:'child'},{op:'addto',id:'r',parent:'g'},
