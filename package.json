@@ -1,0 +1,56 @@
+{
+  "name": "dsh-svg-witness",
+  "version": "0.1.2",
+  "description": "Replay SVG edits, flag unintended changes and reduce failing traces in DeepSeek Harness.",
+  "type": "module",
+  "main": "./lib/src/index.js",
+  "files": [
+    "lib/src",
+    "lib/engine/plugins",
+    "lib/engine/src/application",
+    "lib/engine/src/domain",
+    "lib/engine/src/extensions",
+    "lib/engine/src/host",
+    "lib/engine/src/svg",
+    "cordis.patch.yml",
+    "examples"
+  ],
+  "keywords": [
+    "dsh-plugin",
+    "svg",
+    "delta-debugging"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "0.3.0-rc.3"
+  },
+  "scripts": {
+    "typecheck": "node scripts/prepare-engine.mjs && tsc --noEmit",
+    "build": "node scripts/prepare-engine.mjs && tsc",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "saxes": "6.0.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.3"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.3",
+    "@types/node": "26.6.5",
+    "typescript": "7.0.2",
+    "svg-editor-lab": "https://codeload.github.com/WSYits/svg-editor-lab/tar.gz/19b0032d59375d9fa571ac07400604c87ac729e2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WanderMzj/dsh-svg-witness.git"
+  }
+}
