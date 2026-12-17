@@ -9,9 +9,9 @@ const operation = <K extends typeof kinds[number], P extends ParameterSchemaSpec
 } as const);
 
 export const parameters = {
-  svg: { ...str, description: 'Inline SVG before the edits. Give each shape a stable id. No file paths.' },
+  svg: { ...str, description: 'Original SVG markup with a unique ID for each shape and group. Pass the markup directly.' },
   operations: {
-    type: 'array', required: true, description: 'Ordered edits to replay, up to 64. Use strings for set values, including numbers.',
+    type: 'array', required: true, description: 'Up to 64 edits in execution order. For set, pass value as a string even when setting a number.',
     items: { oneOf: [
       operation('set', { id: str, attribute: str, value: str }),
       operation('move', { id: str, dx: num, dy: num }),
@@ -25,10 +25,10 @@ export const parameters = {
     ] },
   },
   allow: {
-    type: 'array', description: 'User-approved effects only. Omit to observe without a verdict. [] protects everything. Optional op limits the producing command.',
+    type: 'array', description: 'Changes the user allows. Omit to report changes without judging them. Use [] to flag every change. Specify op to limit a rule to one operation type.',
     items: { type: 'object', additionalProperties: false, properties: {
       id: { ...str, description: 'Affected element ID. Use empty string for the root.' },
-      attribute: { ...str, description: 'Physical attribute, box label/fill, or @node, @parent, @children for structure.' },
+      attribute: { ...str, description: 'Element attribute, box label or fill, or a structural field (@node, @parent, @children).' },
       op: { type: 'string', enum: kinds },
     } },
   },

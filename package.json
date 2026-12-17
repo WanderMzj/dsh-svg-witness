@@ -1,12 +1,13 @@
 {
   "name": "dsh-svg-witness",
-  "version": "0.2.0",
-  "description": "Replay SVG edits, flag unintended changes and reduce failing traces in DeepSeek Harness.",
+  "version": "0.2.1",
+  "description": "Replay SVG edits in DeepSeek Harness, identify out-of-scope changes, and extract a verified sequence to reproduce the first one.",
   "type": "module",
   "main": "./dist/index.js",
   "files": [
     "dist/*.js",
     "cordis.patch.yml",
+    "docs/reference.md",
     "examples"
   ],
   "keywords": [

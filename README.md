@@ -1,131 +1,107 @@
-# SVG Trace Witness · SVG 误改追踪与复现
+# SVG Trace Witness
 
-Replay structured edits on an inline SVG. Find the first change outside a user-defined scope and reduce the trace to a verified reproducer. Both DSH tools operate in memory.
+SVG Trace Witness 是一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）插件。它逐步回放 SVG 编辑记录，找出第一次超出允许范围的修改，并提取能复现该问题的操作。
+
+[安装](#安装) · [演示](#dsh-插件演示) · [工具参考](docs/reference.md) · [报告问题](#报告问题)
 
 ## DSH 插件需求说明
 
-**使用场景**　用户请智能体把流程图第二个框的标题改为“完成”，并要求其他元素保持原样。编辑期间第一个框曾经右移，随后又被撤销。对比两份成品只能看到标题变化。用户仍需要知道哪一步移动了框、哪些子元素受到了影响，以及如何单独重现这次误改。
+假设你只让智能体改一个标题。编辑期间，另一个框被移动过，随后又移回原位。对比修改前后的两张图，只能看到标题变了。要查清误移发生在哪一步，需要回放编辑记录。
 
-| 用户需求 | 插件如何处理 | 验收标准 |
-|---|---|---|
-| 判断每一步是否超出授权 | `svg_trace_check` 从原图依次回放操作，把组合图形的变更追踪到具体子元素 | 给出首次越界的步骤、元素、属性和前后值 |
-| 区分曾经误改和最终仍有误改 | 分别记录操作历史、最终变化和未恢复的越界字段 | 撤销后仍能查到误改，已恢复的字段从残留列表消失 |
-| 向开发者提供可复现的操作 | `svg_trace_reduce` 尝试删除无关操作，重新执行保留的序列 | 返回原始步骤编号，并验证同一越界效果可以重现 |
+| 想知道什么 | 使用哪个工具 |
+| --- | --- |
+| 哪一步改动了哪些元素？撤销后还有哪些变化？ | `svg_trace_check` 列出每一步的属性变化，标出首次越界操作和最终仍未恢复的字段。 |
+| 如何把问题交给别人复现？ | `svg_trace_reduce` 尝试去掉无关操作，再从原图回放，验证能否重现同一次越界修改。 |
 
-**使用边界**　用户先确定允许修改的范围。调用方提供编辑前的 SVG 和真实操作记录。两个工具在内存中工作，不改写文件、不监听其他插件，也无法从一张成品图推断编辑历史。未提供授权规则时只报告变化。
+调用时提供编辑前的 SVG 和操作记录。插件在内存中回放，不读写原文件，也不会自动记录其他工具的操作。
 
 ## 安装
 
-已验证 DSH 0.3.0-rc.3 和 Node.js 24.22.3。下载 [v0.2.0 预构建安装包](https://github.com/WanderMzj/dsh-svg-witness/releases/download/v0.2.0/dsh-svg-witness-0.2.0.tgz)，在包所在目录执行以下命令。GitHub 自动生成的 Source code 压缩包用于开发，安装请选用带有编译产物的 tgz 附件。
+以下命令适用于 DSH Web，已在 DSH `0.3.0-rc.3` 和 Node.js `24.22.3` 上验证。
 
-~~~sh
-dsh plugin --profile web add ./dsh-svg-witness-0.2.0.tgz
+下载 [dsh-svg-witness-0.2.1.tgz](https://github.com/WanderMzj/dsh-svg-witness/releases/download/v0.2.1/dsh-svg-witness-0.2.1.tgz)，在下载目录执行安装命令，然后启动或重启 DSH Web。
+
+```sh
+dsh plugin --profile web add ./dsh-svg-witness-0.2.1.tgz
 dsh web
-~~~
+```
 
-如已运行 DSH Web，请重启该 profile 以加载插件。卸载命令为 `dsh plugin --profile web remove dsh-svg-witness`。
+要卸载插件，运行 `dsh plugin --profile web remove dsh-svg-witness`，然后重启 DSH Web。
 
 ## DSH 插件演示
 
-### 1. 只允许修改第二个框的标题
+### 检查一次标题修改
 
-打开 [完整示例输入](examples/undo.json)，把 JSON 全文和下面的请求一起粘贴到已配置模型的 DSH Web 对话中。示例的 `allow` 只授权 `n2.label`，对应内部文字元素 `n2-label` 的 `text` 属性。
+[示例输入](examples/undo.json) 包含两个流程框和四步操作。`allow` 只允许修改第二个框的标题（`n2.label`）。将示例的完整 JSON 和下面这段请求一起发给 DSH Web 中的智能体。
 
-> 我只允许修改第二个框的标题。请先用 svg_trace_check 检查这组记录，再用完全相同的输入调用 svg_trace_reduce。指出首次越界的步骤、受影响的元素和最终是否恢复。保留原始 allow，给我可以单独复现误改的操作。
+> 请用 `svg_trace_check` 检查这组编辑记录，再用相同的输入调用 `svg_trace_reduce`。哪一步超出了 `allow` 指定的范围？撤销后还剩哪些变化？请给出复现步骤。
 
-### 2. 查看逐步回放
+| 步骤 | 操作 | 第一个框的横坐标（矩形、文字） | 第二个框的标题 | 结果 |
+| --- | --- | --- | --- | --- |
+| 初始 | 载入原图 | 120、140 | 处理数据 | — |
+| 1 | 修改标题 | 120、140 | 处理中 | 允许 |
+| 2 | 再次修改标题 | 120、140 | 完成 | 允许 |
+| **3** | **第一个框右移 10** | **130、150** | 完成 | **首次越界** |
+| 4 | 撤销移动 | 120、140 | 完成 | 已恢复 |
 
-| 步骤 | 操作 | 第一个框的矩形与文字横坐标 | 第二个框的标题 | 检查结果 |
-|---|---|---|---|---|
-| 初始 | 载入 SVG | 120、140 | 处理数据 | 基线 |
-| 1 | 修改 n2 标题 | 120、140 | 处理中 | 允许 |
-| 2 | 再次修改 n2 标题 | 120、140 | 完成 | 允许 |
-| **3** | **将 n1 右移 10** | **130、150** | 完成 | **首次越界** |
-| 4 | 撤销第 3 步 | 120、140 | 完成 | 已恢复 |
+**第 3 步同时移动了矩形和文字。** `n1-rect.x` 和 `n1-label.x` 都发生了变化，但只算一次越界操作。第 4 步恢复了两个坐标，因此 `remainingViolations` 为空，`finalChanges` 只包含标题修改。
 
-检查结果中，`firstViolation.step` 为 3。一次移动同时改变了 `n1-rect.x` 和 `n1-label.x`，因此有两个越界字段，违规操作计为一次。第 4 步恢复了两个坐标，`remainingViolations` 为空，`finalChanges` 只剩标题从“处理数据”改为“完成”。
+### 复现误移
 
-### 3. 用一条操作复现
+只保留原第 3 步就能复现问题。下面是 `svg_trace_reduce` 的[输出节选](examples/undo.result.json)。
 
-以下字段摘自 [两个工具的完整输出](examples/undo.result.json)。
-
-~~~json
+```json
 {
   "originalLength": 4,
   "originalSteps": [3],
-  "reduced": [{"op": "move", "id": "n1", "dx": 10, "dy": 0}],
+  "reduced": [{ "op": "move", "id": "n1", "dx": 10, "dy": 0 }],
   "verified": true
 }
-~~~
+```
 
-保留原始 `svg` 和 `allow`，用 `reduced` 数组替换 `operations`，再次调用 `svg_trace_check`。缩减后的第 1 步就是原第 3 步，仍能看到相同的两个坐标变化。这次没有撤销，两个越界字段都留在结果中。
+将示例输入中的 `operations` 替换为上面的 `reduced` 数组，保持 `svg` 和 `allow` 不变，再调用 `svg_trace_check`。现在只有一步操作，两个横坐标都会增加 10。由于没有执行撤销，`remainingViolations` 中会列出这两个字段。
 
-**无需模型的现场演示**　安装插件并下载本版本源码后，在仓库根目录运行下面的命令。探针通过 DSH Web 实际调用两个工具，对照示例输出并复验缩减序列。终端显示 `SVG_WITNESS_OK` 和结果摘要后，按 Ctrl+C 退出。
+### 在终端验证示例
 
-~~~sh
+安装插件后，下载并解压[同一版本的源码](https://github.com/WanderMzj/dsh-svg-witness/archive/refs/tags/v0.2.1.zip)。在包含 `test/` 的仓库根目录运行以下命令，无需配置模型。
+
+```sh
 dsh web --patch ./test/host.patch.yml --host 127.0.0.1 --port 0 --no-open
-~~~
+```
+
+测试脚本通过 DSH 调用两个工具，将结果与[示例输出](examples/undo.result.json)逐项比较，再回放缩减后的操作。终端显示 `SVG_WITNESS_OK` 后，按 Ctrl+C 退出。
 
 ## 输入与输出
 
-两个工具共用以下输入。所有 ID 区分大小写。先由用户确定权限范围，模型提供的规则本身不代表用户授权。
+两个工具共用三个参数。步骤从 1 开始计数，元素 ID 区分大小写。
 
-| 参数 | 约定 |
-|---|---|
-| svg | 编辑前的 SVG 字符串。支持 rect、circle、ellipse、line、text、g 以及带 data-kind="box" 的合法复合组。每个元素需有稳定 ID，根画布除外 |
-| operations | 操作数组，顺序执行，步骤从 1 开始 |
-| allow | 可选数组，每条指定 id、attribute，可选 op 限制产生变化的命令。省略只观察，空数组保护全部内容。规则匹配实际受影响的属性，多个规则取并集 |
+| 参数 | 类型 | 用途 |
+| --- | --- | --- |
+| `svg` | 字符串 | 编辑前的 SVG 源码。每个图形和分组都要有唯一 ID。 |
+| `operations` | 数组 | 按执行顺序排列的操作，最多 64 步。 |
+| `allow` | 数组，可选 | 用户允许修改的元素和属性。省略时只记录变化，传入 `[]` 时禁止所有变化。 |
 
-~~~json
-{
-  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\"><circle id=\"c\" cx=\"30\" cy=\"30\" r=\"10\"/></svg>",
-  "operations": [{"op":"move","id":"c","dx":5,"dy":10},{"op":"undo"}],
-  "allow": [{"id":"c","attribute":"cx","op":"move"}]
-}
-~~~
+[工具参考](docs/reference.md) 列出了支持的 SVG 元素、11 种操作、授权规则、返回字段和输入限制。
 
-这次只允许水平移动。第 1 步的 cx 合规，cy 越界。相同坐标的无效移动不产生变化。检查实际变化，不能用来禁止所有命令尝试。
+## 从源码构建
 
-| op | 其他字段 |
-|---|---|
-| set | id、attribute、value，value 一律传字符串，包括数值 |
-| move / scale | id 和 dx、dy 或 factor |
-| group | 新组 id 和成员 ID 数组 members |
-| addto | id 和目标组 parent |
-| delete / ungroup / front / back | id |
-| undo / redo | 无 |
+在仓库根目录执行以下命令。
 
-- `svg_trace_check` 返回 verdict、effectiveRules、events、firstViolation、violations（越界操作数）、finalChanges、remainingViolations。事件含原操作、影响前后值与历史目标。observed 表示无规则，不作合规判断。undo 把字段恢复到基线时标 restored。其他变化按规则判断，包括 redo。remainingViolations 表示曾越界且至今未回到基线的字段与基线之差。
-- box 的 label 和 fill 分别映射到内部 text 的 text 与 rect 的 fill。明确授权物理字段也允许直接修改该字段。普通组的几何操作按照每个实际受影响的子节点核对。
-- @node 表示节点出现或消失，@parent 表示父级变化，@children 表示直接子节点 ID 的有序列表。根画布用空字符串表示。结构操作常涉及多处变化，可先省略 allow 查看，再按用户意图限定规则。
-- 新建组的属性、父级与子节点顺序以创建瞬间为基线。撤销至中间值仍按规则检查。解组后用同一 ID 创建另一组时，新组独立记录字段变化。负零坐标统一输出为 0，拒绝 XML 1.0 不支持的文本字符。
-- `svg_trace_reduce` 返回 originalSteps、reduced、firstViolation、trials、reason 和 verified。用 reduced 替换原 operations 即可复验。无违规返回 reduced 为 null。one-minimal 表示不能再单独删掉任一步，budget 表示达到预算，report-limit 表示缩减时遇到无法输出完整检查报告的候选，保留可复验的序列。三者均不承诺全局最短。
-- 基线采用受控 SVG 子集，拒绝 DTD、外部引用、重复或缺失 ID、非支持元素等。根元素需声明 SVG 命名空间和正数宽高，图形需显式提供几何属性。无效指令会使整次调用报错。每次回放独立保存历史，不落盘。
-- 上限为 64 KiB SVG、128 个解析节点、24 层、256 个 UTF-16 单元的 ID、64 步、128 条规则、128 KiB 请求、256 KiB 结果。缩减搜索最多 96 次或约 1.5 秒，按步骤检查时间。初次检查与最终复验单独执行。
-
-## 插件如何工作
-
-插件独立完成 SVG 解析、操作回放和误改定位。DSH 提供工具注册和调用环境。运行时使用 `saxes` 读取 XML 事件，图形规则和历史管理全部在本仓库实现。
-
-| 模块 | 职责 |
-|---|---|
-| `index.ts`、`schema.ts` | 向 DSH 注册两个工具，声明参数和结果格式 |
-| `parseSvg.ts`、`Shape.ts` | 校验 SVG 子集和资源上限，建立图形树并检查组合框结构 |
-| `edit.ts`、`Trace.ts` | 每次编辑生成独立的图形状态，撤销和重做沿历史记录切换状态。撤销后执行新操作会丢弃原重做分支 |
-| `DocumentView.ts`、`ScopePolicy.ts`、`ReportBuilder.ts` | 比较字段和树结构，应用授权规则，区分越界历史和残留变化 |
-| `TraceReducer.ts` | 尝试删除无关步骤，从原图复验缩减序列 |
-
-## 从仓库构建
-
-只需本仓库。已有源码时从 `npm ci` 开始，在仓库根目录执行。依赖按锁文件从 npm 安装，TypeScript 直接把 `src/` 编译到 `dist/`。构建和测试无需克隆其他项目或启动外部编辑器。
-
-~~~sh
-git clone https://github.com/WanderMzj/dsh-svg-witness.git
-cd dsh-svg-witness
+```sh
 npm ci
 npm run typecheck
 npm test
 npm pack
-~~~
+```
 
-安装生成的 tgz 后，可按上面的现场演示命令运行宿主探针。探针通过 `ctx.tools.execute` 进入 DSH 的输入、执行、输出校验和渲染流程，另外验证负零、新建分组与长文本缩减后复验。正常使用时不加载探针。
+`npm test` 先编译 TypeScript，再运行测试。`npm pack` 生成可供 DSH 安装的 `.tgz` 文件。
+
+## 工作原理
+
+DSH 调用工具时，插件先用 `saxes` 解析 SVG。每次编辑都会生成一份图形快照，撤销和重做在这些快照之间切换。检查工具比较相邻快照来定位每一步的变化，再将最终状态与原图比较，判断哪些变化仍然存在。
+
+缩减工具保留首次越界的步骤，尝试删去其他操作。只有回放后仍能重现相同的越界字段和前后值，它才会接受这次删减。
+
+## 报告问题
+
+提交 [Issue](https://github.com/WanderMzj/dsh-svg-witness/issues) 时，请附上 DSH 和 Node.js 版本、可公开的示例输入、预期结果和实际输出。

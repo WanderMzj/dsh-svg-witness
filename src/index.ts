@@ -24,9 +24,9 @@ function tool(name: string, description: string, run: (input: Input) => InferVal
 
 export function apply(ctx: Context) {
   ctx.tools.register(tool('svg_trace_check',
-    'Replay supplied SVG edits in memory. Find the first unauthorized effect, including changes later undone. Never infer permissions.',
+    'Replay SVG edits and report the first change outside the allowed scope, even if later undone. Omit allow if the user has not specified a scope.',
     args => new Trace(args).replay()));
   ctx.tools.register(tool('svg_trace_reduce',
-    'Shrink an SVG edit sequence to a verified reproducer of its first scope violation. Supply the same baseline, operations and allow rules as svg_trace_check.',
+    'Find and verify a sequence of edits that reproduces the first out-of-scope change. Use the same svg, operations and allow rules as svg_trace_check.',
     args => new TraceReducer().reduce(new Trace(args))));
 }
